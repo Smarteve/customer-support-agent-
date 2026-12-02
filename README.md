@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/Smarteve/customer-support-agent-/actions/workflows/ci.yml/badge.svg)](https://github.com/Smarteve/customer-support-agent-/actions/workflows/ci.yml)
 
-This is an event-driven customer support learning project. We will build the backend one step at a time. The event simulator and first webhook receiver are implemented. The receiver validates input and saves the event and a pending run in PostgreSQL. After commit, the receiver submits the saved run ID to RQ in Redis. A separate RQ worker logs the saved event type and updates the run status. The worker saves progress in `run_events` with each status change. It publishes a Redis notice after commit. A FastAPI subscriber logs received run IDs. The authenticated SSE route replays saved history and streams new progress. A React progress dashboard at port 8082 reads run status and SSE progress. Mock services remain planned.
+This is an event-driven customer support learning project. We will build the backend one step at a time. The event simulator and first webhook receiver are implemented. The receiver validates input and saves the event and a pending run in PostgreSQL. After commit, the receiver submits the saved run ID to RQ in Redis. A separate RQ worker looks up matching sample orders and saves a support reply with the run status. The worker saves progress in `run_events` with each status change. It publishes a Redis notice after commit. A FastAPI subscriber logs received run IDs. The authenticated SSE route replays saved history and streams new progress. A React progress dashboard at port 8082 submits messages and shows the saved reply and SSE progress. Mock services remain planned.
 
 Keep all project files in [this repository](https://github.com/Smarteve/customer-support-agent-). Run commands from the checkout root. There is no nested `repository/` folder.
 
@@ -109,7 +109,7 @@ docker compose up --build -d --wait api worker dashboard-backend progress-dashbo
 
 Open [localhost:8082](http://localhost:8082). Enter a customer message and click **Start run**. The progress dashboard submits it, then tracks the new run through SSE.
 
-The `progress-dashboard` service serves the React page. It sends API requests to the `dashboard-backend` service, which signs the webhook and adds the operator token. Both credentials stay on the server.
+The `progress-dashboard` service serves the React page. It sends API requests to the `dashboard-backend` service, which signs the webhook and adds the operator token. Both credentials stay on the server. The worker checks the read-only local fixtures in `src/support_engine/mock_services.py`. Try `ORD-1001` with the default customer ID `customer_17`. If the message has no order ID or the order belongs to a different customer, the worker returns a safe prompt or not-found reply. The worker does not contact a real order service or change an order.
 
 ## Design explorer
 

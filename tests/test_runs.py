@@ -43,9 +43,10 @@ def test_run_snapshot_reads_saved_status(client, sessions, status):
     response = client.get(f"/runs/{receipt.run_id}", headers=AUTH)
     assert response.status_code == 200
     snapshot = response.json()
-    assert set(snapshot) == {"run_id", "status", "created_at"}
+    assert set(snapshot) == {"run_id", "status", "created_at", "result"}
     assert snapshot["run_id"] == str(receipt.run_id)
     assert snapshot["status"] == status
+    assert snapshot["result"] is None
     assert datetime.fromisoformat(snapshot["created_at"].replace("Z", "+00:00")) == created_at
 
 

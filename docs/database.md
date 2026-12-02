@@ -28,6 +28,7 @@ The pair `(sender_key_id, event_id)` must be unique. A sender cannot reuse an ev
 | `event_id` | Foreign key to `events.id`. This is the internal UUID, not the sender's text event ID. |
 | `status` | Current run status. The receiver creates `pending` runs. |
 | `created_at` | The timestamp set by PostgreSQL when the record is created. |
+| `result` | The worker’s JSONB support outcome and customer-facing reply. It is null until the worker finishes. |
 
 The foreign key requires a saved event. A unique constraint on `runs.event_id` permits only one logical run per saved event. A check constraint permits `pending`, `running`, `completed`, `failed`, and `escalated`. The receiver creates `pending` runs. The worker changes a claimed run to `running`, then to `completed` or `failed`.
 
@@ -45,9 +46,9 @@ The foreign key requires a saved event. A unique constraint on `runs.event_id` p
 
 The index on `(run_id, id)` supports reading one run's history in order. IDs can have gaps after rollback. Across different runs, ID order does not guarantee commit order.
 
-The worker saves a status change and its progress row in the same transaction. If either write fails, both writes roll back. Duplicate execution of a claimed or finished run adds no progress rows. A completion event records `operation: log_event_type`. A failure event records the exception class under `error_type`. It does not copy raw exception messages or customer input.
+The worker saves a status change and its progress row in the same transaction. If either write fails, both writes roll back. Duplicate execution of a claimed or finished run adds no progress rows. A completion event stores the result outcome, reply, and any matching mock order details. A failure event records the exception class under `error_type`. It does not copy raw exception messages.
 
-Migration `0002_run_events` creates the table. It does not invent history for existing runs. A process crash after the start transaction can leave a `running` run with only `run.started`. Recovery remains manual. The authenticated `GET /runs/{run_id}` route reads the saved status. The worker publishes notices after commit. The SSE route reads saved history on notification or reconnect. See [SSE delivery](sse.md).
+Migration `0002_run_events` creates the history table. Migration `0003_run_result` adds the nullable result field to runs. It does not invent history for existing runs. A process crash after the start transaction can leave a `running` run with only `run.started`. Recovery remains manual. The authenticated `GET /runs/{run_id}` route reads the saved status. The worker publishes notices after commit. The SSE route reads saved history on notification or reconnect. See [SSE delivery](sse.md).
 
 ## Save sequence
 

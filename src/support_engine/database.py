@@ -54,6 +54,7 @@ class Run(Base):
     event_id: Mapped[UUID] = mapped_column(ForeignKey("events.id"))
     status: Mapped[str] = mapped_column(String(20), server_default="pending")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    result: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
 
 
 class RunEvent(Base):

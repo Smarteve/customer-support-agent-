@@ -103,7 +103,9 @@ def create_app(sessions: sessionmaker | None = None) -> FastAPI:
             run = session.get(Run, run_id)
             if run is None:
                 raise HTTPException(status_code=404, detail="Run not found")
-            return RunSnapshot(run_id=run.id, status=run.status, created_at=run.created_at)
+            return RunSnapshot(
+                run_id=run.id, status=run.status, created_at=run.created_at, result=run.result
+            )
         except SQLAlchemyError as exc:
             logger.error("run_read_failed", extra={"category": type(exc).__name__})
             raise HTTPException(

@@ -82,7 +82,7 @@ function App() {
                     cursor = item.sequence;
                     setEvents((current) => current.some((saved) => saved.sequence === item.sequence) ? current : [...current, item]);
                     const nextStatus = item.type === 'run.started' ? 'running' : item.type.replace('run.', '');
-                    setStatus((current) => current ? { ...current, status: nextStatus } : current);
+                    setStatus((current) => current ? { ...current, status: nextStatus, result: item.type === 'run.completed' ? item.details : current.result } : current);
                     if (TERMINAL.has(nextStatus)) {
                       setConnection('Run finished'); controller.abort(); break;
                     }
@@ -133,11 +133,13 @@ function App() {
           {error && <p role="alert" className="error-message">{error}</p>}
         </form>
         <section className="panel status-panel"><div className="panel-heading"><div><p className="eyebrow">CURRENT STATE</p><h2>Run status</h2></div><span className="step-badge">02</span></div>
-          {status ? <><div className="status-line"><span className={`status-dot ${status.status}`} /><span className={`status-pill ${status.status}`}>{status.status}</span><span className="live-state"><span className="pulse" />{connection}</span></div><div className="run-meta"><span>RUN ID</span><code>{status.run_id}</code></div><div className="run-meta"><span>CREATED</span><time>{new Date(status.created_at).toLocaleString()}</time></div></> : <div className="empty-state"><div className="empty-icon">↗</div><p>Start a run to see its status here.</p></div>}
+          {status ? <><div className="status-line"><span className={`status-dot ${status.status}`} /><span className={`status-pill ${status.status}`}>{status.status}</span><span className="live-state"><span className="pulse" />{connection}</span></div><div className="run-meta"><span>RUN ID</span><code>{status.run_id}</code></div><div className="run-meta"><span>CREATED</span><time>{new Date(status.created_at).toLocaleString()}</time></div>
+            {status.result && <div className="result-card"><span className="eyebrow">WORKER RESPONSE</span><p>{status.result.response}</p>{status.result.order && <div className="order-details"><span>{status.result.order.order_id}</span><span>{status.result.order.status}</span><span>ETA {status.result.order.estimated_delivery}</span></div>}</div>}
+          </> : <div className="empty-state"><div className="empty-icon">↗</div><p>Start a run to see its status here.</p></div>}
         </section>
       </section>
       <section className="panel timeline-panel"><div className="panel-heading timeline-heading"><div><p className="eyebrow">SAVED PROGRESS</p><h2>Activity timeline <span className="count-badge">{events.length}</span></h2></div><span className={`connection-label ${busy ? 'active' : ''}`}><i />{connection}</span></div>
-        {events.length ? <ol className="timeline">{events.map((item) => <li key={item.sequence}><span className={`timeline-icon ${item.type.endsWith('failed') ? 'failed' : ''}`}>{item.type.endsWith('completed') ? '✓' : item.type.endsWith('failed') ? '!' : '•'}</span><div className="timeline-content"><div className="event-title">{item.type.replaceAll('.', ' ')}</div><div className="event-detail">{item.details?.operation || item.details?.error_type || 'Run progress saved'}</div></div><time>{new Date(item.created_at).toLocaleTimeString()}</time><code className="sequence">#{item.sequence}</code></li>)}</ol> : <div className="timeline-empty"><span className="empty-icon">◷</span><div><strong>No progress events yet</strong><p>Start a run to see saved and live updates.</p></div></div>}
+        {events.length ? <ol className="timeline">{events.map((item) => <li key={item.sequence}><span className={`timeline-icon ${item.type.endsWith('failed') ? 'failed' : ''}`}>{item.type.endsWith('completed') ? '✓' : item.type.endsWith('failed') ? '!' : '•'}</span><div className="timeline-content"><div className="event-title">{item.type.replaceAll('.', ' ')}</div><div className="event-detail">{item.details?.response || item.details?.error_type || (item.type === 'run.started' ? 'Worker started processing' : 'Run progress saved')}</div></div><time>{new Date(item.created_at).toLocaleTimeString()}</time><code className="sequence">#{item.sequence}</code></li>)}</ol> : <div className="timeline-empty"><span className="empty-icon">◷</span><div><strong>No progress events yet</strong><p>Start a run to see saved and live updates.</p></div></div>}
       </section>
       {runId && <p className="run-id-note">Tracking run <code>{runId}</code></p>}
       <footer>Progress is read from PostgreSQL and streamed by FastAPI over SSE.<span>Customer support learning project</span></footer>

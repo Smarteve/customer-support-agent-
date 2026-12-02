@@ -43,3 +43,4 @@ class RunSnapshot(BaseModel):
     run_id: UUID
     status: Literal["pending", "running", "completed", "failed", "escalated"]
     created_at: AwareDatetime
+    result: dict | None = None
