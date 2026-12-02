@@ -20,7 +20,8 @@ from support_engine.messaging import QueueSubmissionError, enqueue_run
 from support_engine.repository import EventConflict, save_event
 from support_engine.schemas import RunSnapshot, SupportEvent, WebhookReceipt
 from support_engine.security import verify_signature
-from support_engine.subscriber import listen_for_run_notices
+from support_engine.streaming import run_event_response
+from support_engine.subscriber import RunNoticeHub, listen_for_run_notices
 
 logger = logging.getLogger(__name__)
 
@@ -34,13 +35,16 @@ def create_app(sessions: sessionmaker | None = None) -> FastAPI:
     engine = make_engine() if sessions is None else None
     sessions = sessions or sessionmaker(engine)
 
+    notices = RunNoticeHub()
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         logging.basicConfig(level=logging.INFO)
-        subscriber = asyncio.create_task(listen_for_run_notices())
+        subscriber = asyncio.create_task(listen_for_run_notices(notices))
         try:
             yield
         finally:
+            notices.disconnected()
             subscriber.cancel()
             try:
                 with suppress(asyncio.CancelledError):
@@ -50,6 +54,8 @@ def create_app(sessions: sessionmaker | None = None) -> FastAPI:
                     engine.dispose()
 
     app = FastAPI(title="Support webhook receiver", version="0.1.0", lifespan=lifespan)
+
+    app.state.run_notices = notices
 
     def database_session():
         with sessions() as session:
@@ -103,6 +109,25 @@ def create_app(sessions: sessionmaker | None = None) -> FastAPI:
             raise HTTPException(
                 status_code=503, detail="Run storage unavailable. Retry later."
             ) from exc
+
+    @app.get(
+        "/runs/{run_id}/events",
+        dependencies=[Depends(verify_operator)],
+        response_class=Response,
+        responses={200: {"content": {"text/event-stream": {"schema": {"type": "string"}}}}},
+        description=(
+            "Replay saved progress, then stream updates through SSE. "
+            "Send Last-Event-ID to resume after a saved event. "
+            "Reconnect after an unfinished stream closes."
+        ),
+    )
+    async def read_run_events(
+        run_id: UUID,
+        last_event_id: Annotated[
+            int, Header(alias="Last-Event-ID", ge=0, le=9_223_372_036_854_775_807)
+        ] = 0,
+    ) -> Response:
+        return await run_event_response(sessions, notices, run_id, last_event_id)
 
     @app.post(
         "/webhooks/support",

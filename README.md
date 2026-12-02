@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/Smarteve/customer-support-agent-/actions/workflows/ci.yml/badge.svg)](https://github.com/Smarteve/customer-support-agent-/actions/workflows/ci.yml)
 
-This is an event-driven customer support learning project. We will build the backend one step at a time. The event simulator and first webhook receiver are implemented. The receiver validates input and saves the event and a pending run in PostgreSQL. After commit, the receiver submits the saved run ID to RQ in Redis. A separate RQ worker logs the saved event type and updates the run status. The worker saves progress in `run_events` with each status change. It publishes a Redis notice after commit. A FastAPI subscriber logs received run IDs. SSE delivery remains planned. Mock services remain planned.
+This is an event-driven customer support learning project. We will build the backend one step at a time. The event simulator and first webhook receiver are implemented. The receiver validates input and saves the event and a pending run in PostgreSQL. After commit, the receiver submits the saved run ID to RQ in Redis. A separate RQ worker logs the saved event type and updates the run status. The worker saves progress in `run_events` with each status change. It publishes a Redis notice after commit. A FastAPI subscriber logs received run IDs. The authenticated SSE route replays saved history and streams new progress. A React progress dashboard at port 8082 reads run status and SSE progress. Mock services remain planned.
 
 Keep all project files in [this repository](https://github.com/Smarteve/customer-support-agent-). Run commands from the checkout root. There is no nested `repository/` folder.
 
@@ -42,14 +42,14 @@ A successfully queued request returns HTTP 202:
 
 This confirms the database commit and RQ submission. A matching duplicate reuses the run and queued job. The worker changes the run from `pending` to `running`, then to `completed` after its test operation. The receipt is a submission snapshot; the worker can finish before you read it. Different content under the same sender and event ID returns HTTP 409.
 
-The simulator retains its `httpx-sse` client for the later progress-streaming step. The API provides a run-status route. The SSE route remains planned.
+The simulator retains its `httpx-sse` client for the later progress-streaming step. The API provides a run-status route. The SSE route streams saved progress.
 
 The expected API contract is:
 
 | Request | Purpose |
 | --- | --- |
 | `POST /webhooks/support` | Implemented: commit the input and pending run, enqueue its ID, then return HTTP 202. |
-| `GET /runs/{run_id}/events` | Planned: stream saved progress through SSE. |
+| `GET /runs/{run_id}/events` | Implemented: replay and stream saved progress with operator authentication. |
 | `GET /runs/{run_id}` | Implemented: read the saved run ID, status, and creation time with operator authentication. |
 
 Read the implementation in this order:
@@ -87,6 +87,29 @@ curl -H 'Authorization: Bearer YOUR_OPERATOR_TOKEN' \
 The response contains `run_id`, `status`, and `created_at`. It reads the current PostgreSQL record. It does not include customer input, progress history, or an agent response. `completed` currently means that the worker finished its test operation.
 
 Missing or invalid credentials return HTTP 401. An unknown run returns HTTP 404. An invalid UUID returns HTTP 422. A database failure returns HTTP 503. The route uses the single configured operator token; it does not provide tenant-specific access control. The simulator still stops after its queue receipt.
+
+## Stream run progress
+
+Use the run ID from the simulator receipt:
+
+```bash
+curl -N -H 'Authorization: Bearer YOUR_OPERATOR_TOKEN' \
+  http://localhost:8080/runs/YOUR_RUN_UUID/events
+```
+
+The route subscribes before replay. It reads new saved progress when Redis notices arrive. To resume, send `Last-Event-ID` with the last received event ID. Finished streams close after their terminal event. Unfinished streams close after approximately 60 seconds so clients can reconnect and recover missed notices. The simulator still stops after its receipt. See [SSE delivery and reconnect](docs/sse.md).
+
+## Progress tracker dashboard
+
+Start the local dashboard with the API and worker:
+
+```bash
+docker compose up --build -d --wait api worker dashboard-backend progress-dashboard
+```
+
+Open [localhost:8082](http://localhost:8082). Enter a customer message and click **Start run**. The progress dashboard submits it, then tracks the new run through SSE.
+
+The `progress-dashboard` service serves the React page. It sends API requests to the `dashboard-backend` service, which signs the webhook and adds the operator token. Both credentials stay on the server.
 
 ## Design explorer
 

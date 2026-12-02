@@ -82,7 +82,7 @@ def test_fastapi_starts_and_stops_subscriber(monkeypatch):
     started = Event()
     stopped = Event()
 
-    async def listen():
+    async def listen(hub):
         started.set()
         try:
             await asyncio.Event().wait()

@@ -86,6 +86,42 @@ services:
     stop_grace_period: 100s
     restart: unless-stopped
 
+  dashboard-backend:
+    image: customer-support-simulator:dev
+    build:
+      context: .
+      target: runtime
+    command: [uvicorn, support_engine.dashboard_backend:app, --host, 0.0.0.0, --port, '8083']
+    environment:
+      API_BASE_URL: http://api:8080
+      WEBHOOK_KEY_ID: ${WEBHOOK_KEY_ID:-demo}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-local-webhook-secret-change-me}
+      OPERATOR_TOKEN: ${OPERATOR_TOKEN:-local-operator-token-change-me}
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8083/openapi.json')"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+    init: true
+
+  progress-dashboard:
+    build:
+      context: ./progress-dashboard
+    depends_on:
+      dashboard-backend:
+        condition: service_healthy
+    ports:
+      - '127.0.0.1:${DASHBOARD_PORT:-8082}:80'
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1/]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    restart: unless-stopped
+
   explorer:
     image: nginx:1.28-alpine
     volumes:

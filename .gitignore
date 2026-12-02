@@ -17,3 +17,6 @@ knowledge-base/.sync-state.json
 
 *.zip
 !visualization/dist/obsidian-notes.zip
+
+progress-dashboard/node_modules/
+progress-dashboard/dist/

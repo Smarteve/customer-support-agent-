@@ -35,9 +35,13 @@ The project is being rebuilt step by step for learning. The previous backend imp
 
 - Worker progress notices through Redis Pub/Sub after commit. A FastAPI background subscriber logs the received run IDs, reconnects after Redis errors, and closes on shutdown.
 
+- `GET /runs/{run_id}/events` replays saved history and streams updates with operator authentication. It registers listeners before replay, supports Last-Event-ID, and releases listeners after disconnect. Heartbeats do not query the database. Unfinished streams close after approximately 60 seconds for reconnect recovery. See [SSE delivery](sse.md).
+
+- A local React progress dashboard at port 8082. It reads a run snapshot and connects to SSE with bearer authentication and reconnect replay. It submits a synthetic customer message and automatically tracks the returned run. The dashboard-backend keeps credentials out of browser code.
+
 ## Not implemented
 
-The SSE server and mock enterprise APIs are not present. They will be built in later learning steps. LangChain, LangGraph, live models, refunds, and the React dashboard also remain planned.
+Mock enterprise APIs are not present. They will be built in later learning steps. LangChain, LangGraph, live models, refunds, and customer-message submission from the dashboard also remain planned.
 
 The simulator submits an event and prints its saved run ID. Matching duplicates reuse that run. The worker claims a pending run and performs the test operation. Completed means that the test operation finished, not that a customer request was resolved. The simulator prints the queue receipt and stops. The API port is 8080. The explorer uses host port 8081.
 
