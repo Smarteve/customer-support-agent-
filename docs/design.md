@@ -207,8 +207,8 @@ After commit, publish a small notice through Redis Pub/Sub. Publish only referen
 | Webhook accepted | `pending`, event ID, message ID, receipt time | `run.received` |
 | Worker starts | `running`, attempt ID, start time, ownership | `run.started` |
 | Model request | Usage and progress metadata | `model.requested`, then `model.completed` |
-| Tool request | Saved action ID and arguments hash | `tool.requested` |
-| Tool completes | Redacted result and checkpoint | `tool.completed` |
+| Tool starts | Tool name | `tool.started` |
+| Tool completes | Completion recorded without tool output | `tool.completed` |
 | Approval required | `waiting_approval`, exact proposal | `approval.requested` |
 | Temporary error | `retry_pending`, error and retry count | `run.retry_scheduled` |
 | Successful result | `completed`, response, finish time, usage | `run.completed` |
@@ -337,7 +337,7 @@ The `runs` table stores current status. The `run_events` table stores the ordere
 | 1 | `run.received` | Message saved; execution pending. |
 | 2 | `run.started` | Worker started attempt 1. |
 | 3 | `model.requested` | Model request started. |
-| 4 | `tool.requested` | Agent requested `get_order`. |
+| 4 | `tool.started` | Agent started `lookup_customer_order`. |
 | 5 | `tool.completed` | Order lookup completed. |
 | 6 | `run.completed` | Response saved. |
 | 7 | `response.delivered` | Simulator received the response. |
@@ -436,9 +436,9 @@ Create and close async clients inside the execution. Add worker processes to inc
 
 A normal RQ worker executes one job at a time. See [RQ workers](https://python-rq.org/docs/workers/).
 
-The current worker claims a pending run and saves `run.started`. It loads the saved customer message and trusted customer ID. It sends the message to the configured model with the customer-scoped, read-only order lookup tool. The model can call that tool and use its result to produce a reply. The worker saves the final result with `run.completed`, or saves `run.failed` if processing raises an error. It publishes a Redis notice after each lifecycle commit.
+The current worker claims a pending run and saves `run.started`. It loads the saved customer message and trusted customer ID. It sends the message to the configured model with the customer-scoped, read-only order lookup tool. The model can call that tool and use its result to produce a reply. The worker saves `model.requested`, `model.completed`, `tool.started`, and `tool.completed` as the model and tool calls occur. These events contain no prompt, tool arguments, or tool result. The worker saves the final result with `run.completed`, or saves `run.failed` if processing raises an error. It publishes a Redis notice after each event commit.
 
-The current implementation does not save individual model turns or tool calls. It does not implement checkpoints, approval pauses, escalation decisions, or the execution limits in the proposed sequence below. Add those controls before expanding to write actions or longer-running agent work.
+The current implementation does not implement checkpoints, approval pauses, escalation decisions, or the execution limits in the proposed sequence below. Add those controls before expanding to write actions or longer-running agent work.
 
 The proposed full loop uses this sequence:
 

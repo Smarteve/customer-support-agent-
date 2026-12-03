@@ -40,12 +40,23 @@ def test_pending_run_completes(saved_run, db_sessions, caplog):
                 select(RunEvent).where(RunEvent.run_id == saved_run).order_by(RunEvent.id)
             )
         )
-        assert [row.event_type for row in history] == ["run.started", "run.completed"]
+        assert [row.event_type for row in history] == [
+            "run.started",
+            "model.requested",
+            "model.completed",
+            "tool.started",
+            "tool.completed",
+            "model.requested",
+            "model.completed",
+            "run.completed",
+        ]
         assert history[0].id < history[1].id
         assert history[0].created_at is not None
         assert history[0].details == {}
-        assert history[1].details["outcome"] == "agent_answered"
-        assert "found your order" in history[1].details["response"]
+        assert history[-1].details["outcome"] == "agent_answered"
+        assert "found your order" in history[-1].details["response"]
+        assert history[3].details == {"tool": "lookup_customer_order"}
+        assert history[4].details == {}
     assert "Completed run" in caplog.text
 
 
@@ -124,7 +135,16 @@ def test_simultaneous_calls_process_once(db_engine, monkeypatch):
                     .order_by(RunEvent.id)
                 )
             )
-            assert history == ["run.started", "run.completed"]
+            assert history == [
+                "run.started",
+                "model.requested",
+                "model.completed",
+                "tool.started",
+                "tool.completed",
+                "model.requested",
+                "model.completed",
+                "run.completed",
+            ]
     finally:
         with db_engine.begin() as connection:
             connection.execute(delete(Run).where(Run.id == receipt.run_id))
@@ -135,8 +155,33 @@ def test_simultaneous_calls_process_once(db_engine, monkeypatch):
     ("failed_type", "expected_status", "expected_history"),
     [
         ("run.started", "pending", []),
-        ("run.completed", "failed", ["run.started", "run.failed"]),
-        ("run.failed", "running", ["run.started"]),
+        (
+            "run.completed",
+            "failed",
+            [
+                "run.started",
+                "model.requested",
+                "model.completed",
+                "tool.started",
+                "tool.completed",
+                "model.requested",
+                "model.completed",
+                "run.failed",
+            ],
+        ),
+        (
+            "run.failed",
+            "running",
+            [
+                "run.started",
+                "model.requested",
+                "model.completed",
+                "tool.started",
+                "tool.completed",
+                "model.requested",
+                "model.completed",
+            ],
+        ),
     ],
 )
 def test_progress_insert_failure_rolls_back_status(
@@ -206,10 +251,11 @@ def test_notices_are_published_after_committed_progress(db_engine, monkeypatch, 
         else:
             jobs.process_run(str(receipt.run_id))
             expected_status, expected_event = "completed", "run.completed"
-        assert observed == [
-            ("running", ["run.started"]),
-            (expected_status, ["run.started", expected_event]),
-        ]
+        assert observed[0] == ("running", ["run.started"])
+        assert observed[-1][0] == expected_status
+        assert observed[-1][1][-1] == expected_event
+        if not work_fails:
+            assert len(observed) == 8
     finally:
         with db_engine.begin() as connection:
             connection.execute(delete(Run).where(Run.id == receipt.run_id))

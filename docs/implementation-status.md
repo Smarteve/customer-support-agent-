@@ -27,7 +27,7 @@ The project is being rebuilt step by step for learning. The previous backend imp
 
 - A separate RQ worker service with JSON jobs and a Redis connection configured for blocking reads.
 - Conditional run claims prevent simultaneous processing of the same pending run. The worker loads the saved customer message and ID, invokes a LangChain agent backed by Google Gemini, and provides a read-only order lookup tool scoped to that customer. It saves the final reply and result on the run.
-- The worker commits `run.started` with the running status, then commits `run.completed` with the saved result or `run.failed` after an execution error. It publishes a Redis Pub/Sub notice after each lifecycle commit.
+- The worker commits `run.started` with the running status. Callback handlers save `model.requested`, `model.completed`, `tool.started`, and `tool.completed` as those calls happen. These events do not include prompts, tool arguments, or tool results. It then commits `run.completed` with the saved result or `run.failed` after an execution error. It publishes a Redis Pub/Sub notice after each event commit.
 - Tests execute real RQ jobs in a separate worker process.
 
 - A `run_events` table with ordered progress for each run. Status changes and their progress rows commit together. Tests cover rollback when a progress insert fails.
@@ -42,7 +42,7 @@ The project is being rebuilt step by step for learning. The previous backend imp
 
 ## Not implemented
 
-The order lookup uses local fixtures in `mock_services.py`. The model integration requires `GOOGLE_API_KEY`. Individual model turns and tool calls are not saved as progress events. External enterprise APIs, write actions, LangGraph, refunds, and customer-message submission from the dashboard are not implemented.
+The order lookup uses local fixtures in `mock_services.py`. The model integration requires `GOOGLE_API_KEY` unless `SUPPORT_ENGINE_MODEL=fake` selects the deterministic local model. External enterprise APIs, write actions, LangGraph, refunds, and customer-message submission from the dashboard are not implemented.
 
 The simulator submits an event and prints its saved run ID. Matching duplicates reuse that run. The worker claims a pending run and runs the model/tool flow. Completed means that the agent returned a response, not that an operator verified that the response resolved the customer request. The simulator prints the queue receipt and stops. The API port is 8080. The explorer uses host port 8081.
 

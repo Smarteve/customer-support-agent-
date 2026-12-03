@@ -61,7 +61,16 @@ def test_worker_processes_json_job(db_engine, rq_queue, missing_run):
                         .order_by(RunEvent.id)
                     )
                 )
-                assert history == ["run.started", "run.completed"]
+                assert history == [
+                    "run.started",
+                    "model.requested",
+                    "model.completed",
+                    "tool.started",
+                    "tool.completed",
+                    "model.requested",
+                    "model.completed",
+                    "run.completed",
+                ]
             assert "Completed run" in result.stdout + result.stderr
     finally:
         if job is not None:

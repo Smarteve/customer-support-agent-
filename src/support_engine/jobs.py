@@ -11,6 +11,7 @@ from support_engine.agent import make_agent
 from support_engine.database import Event, Run, RunEvent, make_engine
 from support_engine.messaging import publish_run_notice
 from support_engine.mock_services import lookup_order
+from support_engine.progress import RunProgressCallback
 
 logger = logging.getLogger(__name__)
 ORDER_ID_PATTERN = re.compile(r"\bORD-\d{4,}\b", re.IGNORECASE)
@@ -79,7 +80,16 @@ def process_run(run_id: str) -> None:
                     customer_id = payload["customer_id"]
 
                 state = make_agent(customer_id).invoke(
-                    {"messages": [{"role": "user", "content": message}]}
+                    {"messages": [{"role": "user", "content": message}]},
+                    config={
+                        "callbacks": [
+                            RunProgressCallback(
+                                saved_id,
+                                session_factory=lambda: Session(engine),
+                                notice_publisher=publish_run_notice,
+                            )
+                        ]
+                    },
                 )
                 response = state["messages"][-1].text
                 result = {
