@@ -1,11 +1,17 @@
+import os
+
 from langchain.agents import create_agent
 from langchain_google_genai import ChatGoogleGenerativeAI
 
 from support_engine.agent_tools import make_order_lookup_tool
+from support_engine.fake_model import FakeSupportModel
 
 
 def make_agent(customer_id: str):
-    model = ChatGoogleGenerativeAI(model="gemini-3.5-flash-lite")
+    if os.environ.get("SUPPORT_ENGINE_MODEL") == "fake":
+        model = FakeSupportModel()
+    else:
+        model = ChatGoogleGenerativeAI(model="gemini-3.5-flash-lite")
 
     return create_agent(
         model=model,

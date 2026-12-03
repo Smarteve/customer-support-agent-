@@ -21,7 +21,8 @@ pytestmark = pytest.mark.database
 def saved_run(db_sessions, db_engine, monkeypatch):
     monkeypatch.setattr(jobs, "make_engine", lambda: db_engine)
     monkeypatch.setattr(jobs, "Session", lambda engine: db_sessions())
-    payload = SupportEvent.model_validate(build_event("Hello", "customer_17"))
+    monkeypatch.setenv("SUPPORT_ENGINE_MODEL", "fake")
+    payload = SupportEvent.model_validate(build_event("Where is ORD-1001?", "customer_17"))
     with db_sessions() as session:
         receipt = save_event(session, "worker-test", payload)
     return receipt.run_id
@@ -43,8 +44,9 @@ def test_pending_run_completes(saved_run, db_sessions, caplog):
         assert history[0].id < history[1].id
         assert history[0].created_at is not None
         assert history[0].details == {}
-        assert history[1].details == {"operation": "log_event_type"}
-    assert "event type" in caplog.text
+        assert history[1].details["outcome"] == "agent_answered"
+        assert "found your order" in history[1].details["response"]
+    assert "Completed run" in caplog.text
 
 
 @pytest.mark.parametrize("status", ["running", "completed", "failed", "escalated"])
@@ -56,7 +58,7 @@ def test_non_pending_run_is_skipped(saved_run, db_sessions, status, caplog):
     with db_sessions() as session:
         assert session.get(Run, saved_run).status == status
         assert list(session.scalars(select(RunEvent).where(RunEvent.run_id == saved_run))) == []
-    assert "Processing run" not in caplog.text
+    assert "Completed run" not in caplog.text
 
 
 def test_missing_run_raises(saved_run):
@@ -65,10 +67,11 @@ def test_missing_run_raises(saved_run):
 
 
 def test_work_failure_is_saved_and_raised(saved_run, db_sessions, monkeypatch):
-    def fail_log(*args, **kwargs):
-        raise RuntimeError("injected work failure")
+    class BrokenAgent:
+        def invoke(self, *args, **kwargs):
+            raise RuntimeError("injected work failure")
 
-    monkeypatch.setattr(jobs.logger, "info", fail_log)
+    monkeypatch.setattr(jobs, "make_agent", lambda customer_id: BrokenAgent())
     with pytest.raises(RuntimeError, match="injected work failure"):
         jobs.process_run(str(saved_run))
     with db_sessions() as session:
@@ -110,7 +113,7 @@ def test_simultaneous_calls_process_once(db_engine, monkeypatch):
             calls = [pool.submit(process) for _ in range(2)]
             for call in calls:
                 call.result(timeout=15)
-        processed = [call for call in log.call_args_list if call.args[0].startswith("Processing")]
+        processed = [call for call in log.call_args_list if call.args[0].startswith("Completed")]
         assert len(processed) == 1
         with Session(db_engine) as session:
             assert session.get(Run, receipt.run_id).status == "completed"
@@ -143,11 +146,12 @@ def test_progress_insert_failure_rolls_back_status(
         if target.event_type == failed_type:
             raise SQLAlchemyError("injected progress insert failure")
 
-    def fail_work(*args, **kwargs):
-        raise RuntimeError("injected work failure")
+    class BrokenAgent:
+        def invoke(self, *args, **kwargs):
+            raise RuntimeError("injected work failure")
 
     if failed_type == "run.failed":
-        monkeypatch.setattr(jobs.logger, "info", fail_work)
+        monkeypatch.setattr(jobs, "make_agent", lambda customer_id: BrokenAgent())
     event.listen(RunEvent, "before_insert", reject_progress)
     try:
         with pytest.raises(SQLAlchemyError, match="injected progress insert failure"):
@@ -191,7 +195,11 @@ def test_notices_are_published_after_committed_progress(db_engine, monkeypatch, 
     monkeypatch.setattr(jobs, "publish_run_notice", check_committed)
     try:
         if work_fails:
-            monkeypatch.setattr(jobs.logger, "info", Mock(side_effect=RuntimeError("work failed")))
+            class BrokenAgent:
+                def invoke(self, *args, **kwargs):
+                    raise RuntimeError("work failed")
+
+            monkeypatch.setattr(jobs, "make_agent", lambda customer_id: BrokenAgent())
             with pytest.raises(RuntimeError, match="work failed"):
                 jobs.process_run(str(receipt.run_id))
             expected_status, expected_event = "failed", "run.failed"

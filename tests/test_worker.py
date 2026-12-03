@@ -33,7 +33,11 @@ def test_worker_processes_json_job(db_engine, rq_queue, missing_run):
     try:
         job_id = enqueue_run(str(run_id))
         job = rq_queue.fetch_job(job_id)
-        env = dict(os.environ, DATABASE_URL=os.environ["TEST_DATABASE_URL"])
+        env = dict(
+            os.environ,
+            DATABASE_URL=os.environ["TEST_DATABASE_URL"],
+            SUPPORT_ENGINE_MODEL="fake",
+        )
         result = subprocess.run(
             [sys.executable, "-m", "support_engine.worker", "--burst"],
             env=env,
@@ -58,7 +62,7 @@ def test_worker_processes_json_job(db_engine, rq_queue, missing_run):
                     )
                 )
                 assert history == ["run.started", "run.completed"]
-            assert "event type" in result.stdout + result.stderr
+            assert "Completed run" in result.stdout + result.stderr
     finally:
         if job is not None:
             job.delete()
