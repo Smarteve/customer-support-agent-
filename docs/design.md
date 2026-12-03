@@ -10,7 +10,7 @@ Start with the main components. Add reliability mechanisms after the basic reque
 
 The first release answers order questions and handles approved mock refunds. All customer data and financial actions are synthetic.
 
-Current learning baseline: the command-line simulator and first webhook receiver are implemented. The receiver validates the event and signature. It commits the event and a pending run to PostgreSQL, then submits the saved run ID directly to RQ in Redis before returning a queued receipt. Worker execution, progress history, mock APIs, model calls, status/SSE routes, and dashboard described below remain planned. The previous backend starter is available in Git history.
+Current learning baseline: the simulator, signed webhook receiver, PostgreSQL event and run storage, direct RQ submission, worker, local order fixtures, customer-scoped order lookup tool, and model/tool loop are implemented. The worker saves run lifecycle progress and the final result. The run status and SSE routes, Redis Pub/Sub notices, and React dashboard are also implemented. The worker's model integration requires a configured Google API key. The implementation status document lists tested behavior and current limits. The HTML explorer still shows proposed behavior. The previous backend starter is available in Git history.
 
 See [implementation status](implementation-status.md) for tested scope. The HTML explorer still shows proposed behavior.
 
@@ -436,7 +436,11 @@ Create and close async clients inside the execution. Add worker processes to inc
 
 A normal RQ worker executes one job at a time. See [RQ workers](https://python-rq.org/docs/workers/).
 
-The agent loop uses this sequence:
+The current worker claims a pending run and saves `run.started`. It loads the saved customer message and trusted customer ID. It sends the message to the configured model with the customer-scoped, read-only order lookup tool. The model can call that tool and use its result to produce a reply. The worker saves the final result with `run.completed`, or saves `run.failed` if processing raises an error. It publishes a Redis notice after each lifecycle commit.
+
+The current implementation does not save individual model turns or tool calls. It does not implement checkpoints, approval pauses, escalation decisions, or the execution limits in the proposed sequence below. Add those controls before expanding to write actions or longer-running agent work.
+
+The proposed full loop uses this sequence:
 
 1. Load the saved run, message, and verified identity.
 2. Obtain execution ownership and save `run.started`.

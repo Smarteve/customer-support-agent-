@@ -26,7 +26,8 @@ The project is being rebuilt step by step for learning. The previous backend imp
 - Docker targets and CI for the receiver, simulator, tests, and code checks.
 
 - A separate RQ worker service with JSON jobs and a Redis connection configured for blocking reads.
-- Conditional run claims prevent simultaneous processing of the same pending run. The worker looks up sample orders by order ID and customer ID. It saves a reply and result on the run.
+- Conditional run claims prevent simultaneous processing of the same pending run. The worker loads the saved customer message and ID, invokes a LangChain agent backed by Google Gemini, and provides a read-only order lookup tool scoped to that customer. It saves the final reply and result on the run.
+- The worker commits `run.started` with the running status, then commits `run.completed` with the saved result or `run.failed` after an execution error. It publishes a Redis Pub/Sub notice after each lifecycle commit.
 - Tests execute real RQ jobs in a separate worker process.
 
 - A `run_events` table with ordered progress for each run. Status changes and their progress rows commit together. Tests cover rollback when a progress insert fails.
@@ -41,9 +42,9 @@ The project is being rebuilt step by step for learning. The previous backend imp
 
 ## Not implemented
 
-The order lookup uses local fixtures in `mock_services.py`. External enterprise APIs and write actions are not implemented. LangChain, LangGraph, live models, refunds, and customer-message submission from the dashboard also remain planned.
+The order lookup uses local fixtures in `mock_services.py`. The model integration requires `GOOGLE_API_KEY`. Individual model turns and tool calls are not saved as progress events. External enterprise APIs, write actions, LangGraph, refunds, and customer-message submission from the dashboard are not implemented.
 
-The simulator submits an event and prints its saved run ID. Matching duplicates reuse that run. The worker claims a pending run and performs the test operation. Completed means that the test operation finished, not that a customer request was resolved. The simulator prints the queue receipt and stops. The API port is 8080. The explorer uses host port 8081.
+The simulator submits an event and prints its saved run ID. Matching duplicates reuse that run. The worker claims a pending run and runs the model/tool flow. Completed means that the agent returned a response, not that an operator verified that the response resolved the customer request. The simulator prints the queue receipt and stops. The API port is 8080. The explorer uses host port 8081.
 
 The proposed architecture remains in `docs/design.md`. Existing knowledge-base notes have not been regenerated or synchronized. Older implementation claims in those notes refer to the previous starter, not this working tree.
 
