@@ -7,6 +7,7 @@ from uuid import UUID
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from support_engine.agent import make_agent
 from support_engine.database import Event, Run, RunEvent, make_engine
 from support_engine.messaging import publish_run_notice
 from support_engine.mock_services import lookup_order
@@ -77,7 +78,16 @@ def process_run(run_id: str) -> None:
                     message = payload["message"]["text"]
                     customer_id = payload["customer_id"]
 
-                result = build_result(message, customer_id)
+                state = make_agent(customer_id).invoke(
+                    {"messages": [{"role": "user", "content": message}]}
+                )
+                response = state["messages"][-1].text
+                result = {
+                    "outcome": "agent_answered",
+                    "response": response,
+                    "order": None,
+                }
+
                 with session.begin():
                     session.execute(
                         update(Run)

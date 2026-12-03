@@ -77,6 +77,7 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://support:support_dev@postgres:5432/support}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       RQ_QUEUE: ${RQ_QUEUE:-support}
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
     depends_on:
       migrate:
         condition: service_completed_successfully

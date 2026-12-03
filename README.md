@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/Smarteve/customer-support-agent-/actions/workflows/ci.yml/badge.svg)](https://github.com/Smarteve/customer-support-agent-/actions/workflows/ci.yml)
 
-This is an event-driven customer support learning project. We will build the backend one step at a time. The event simulator and first webhook receiver are implemented. The receiver validates input and saves the event and a pending run in PostgreSQL. After commit, the receiver submits the saved run ID to RQ in Redis. A separate RQ worker looks up matching sample orders and saves a support reply with the run status. The worker saves progress in `run_events` with each status change. It publishes a Redis notice after commit. A FastAPI subscriber logs received run IDs. The authenticated SSE route replays saved history and streams new progress. A React progress dashboard at port 8082 submits messages and shows the saved reply and SSE progress. Mock services remain planned.
+This is an event-driven customer support learning project. We will build the backend one step at a time. The event simulator and first webhook receiver are implemented. The receiver validates input and saves the event and a pending run in PostgreSQL. After commit, the receiver submits the saved run ID to RQ in Redis. A separate RQ worker runs a LangChain agent that uses Gemini and a customer-scoped, read-only order lookup tool. The worker saves the support reply and run status. It saves progress in `run_events` with each status change and publishes a Redis notice after commit. A FastAPI subscriber logs received run IDs. The authenticated SSE route replays saved history and streams new progress. A React progress dashboard at port 8082 submits messages and shows the saved reply and SSE progress. Additional mock services remain planned.
 
 Keep all project files in [this repository](https://github.com/Smarteve/customer-support-agent-). Run commands from the checkout root. There is no nested `repository/` folder.
 
@@ -16,11 +16,16 @@ cp .env.example .env
 uv run python -m support_engine.simulator --help
 ```
 
-Start the receiver on port 8080 and the separate worker:
+Start the receiver on port 8080 and the separate worker. The worker needs your Gemini API key. Load it in this terminal without displaying it:
 
 ```bash
-docker compose up --build -d --wait
+read -rsp "Gemini API key: " GOOGLE_API_KEY
+printf '\n'
+export GOOGLE_API_KEY
+docker compose up --build -d --wait api worker
 ```
+
+Compose passes `GOOGLE_API_KEY` to the worker container. The key stays in this terminal session. Repeat the prompt in a new terminal before you start or recreate the worker. Do not add the key itself to this repository.
 
 Open [API documentation](http://localhost:8080/docs). The request and response models appear there. The database starts first. Alembic applies the schema before the API starts. For a host API process, supply `DATABASE_URL` for reachable PostgreSQL and run `uv run alembic upgrade head` first.
 
